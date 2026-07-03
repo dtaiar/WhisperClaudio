@@ -34,6 +34,11 @@ The menu bar icon shows what's happening (🔴 recording, ✍️ transcribing,
 config file. Add it to Login Items (System Settings → General → Login Items)
 to have it always on. Re-run the installer any time to update.
 
+**Troubleshooting:** the app writes its log to
+`~/Library/Logs/WhisperClaudio.log`. If the 🎙 never appears, check there —
+the usual cause is missing Input Monitoring/Accessibility permission, and the
+app will tell you so both in the log and in an alert dialog.
+
 ## Install as a CLI (any platform)
 
 Requires Python 3.10+ and a working microphone.

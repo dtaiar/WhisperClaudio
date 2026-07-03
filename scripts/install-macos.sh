@@ -53,8 +53,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleName</key>              <string>WhisperClaudio</string>
     <key>CFBundleDisplayName</key>       <string>WhisperClaudio</string>
     <key>CFBundleIdentifier</key>        <string>local.whisperclaudio.app</string>
-    <key>CFBundleVersion</key>           <string>0.1.0</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundleVersion</key>           <string>0.2.0</string>
+    <key>CFBundleShortVersionString</key><string>0.2.0</string>
     <key>CFBundlePackageType</key>       <string>APPL</string>
     <key>CFBundleExecutable</key>        <string>WhisperClaudio</string>
     <key>LSUIElement</key>               <true/>
@@ -66,7 +66,12 @@ PLIST
 
 cat > "$APP/Contents/MacOS/WhisperClaudio" <<LAUNCHER
 #!/bin/bash
-exec "$VENV/bin/whisperclaudio" menubar
+# Logs land in ~/Library/Logs/WhisperClaudio.log — check there if anything
+# misbehaves (Console.app also shows it).
+LOG="\$HOME/Library/Logs/WhisperClaudio.log"
+mkdir -p "\$(dirname "\$LOG")"
+echo "--- \$(date) launching WhisperClaudio" >> "\$LOG"
+exec "$VENV/bin/whisperclaudio" menubar >> "\$LOG" 2>&1
 LAUNCHER
 chmod +x "$APP/Contents/MacOS/WhisperClaudio"
 

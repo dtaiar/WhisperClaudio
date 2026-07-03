@@ -112,11 +112,16 @@ class App:
         self._listener().run()
 
     def start_background(self) -> None:
-        """Non-blocking mode for UIs: model load + hotkey listener on threads."""
+        """Non-blocking mode for UIs.
+
+        The model loads on a worker thread; the hotkey hook starts
+        non-blocking on the *calling* thread — on macOS that must be the main
+        thread, where the event tap joins the UI's existing run loop.
+        """
 
         def boot() -> None:
             self.load_model()
             self._set_state("idle")
-            self._listener().run()
 
         threading.Thread(target=boot, daemon=True).start()
+        self._listener().start_nonblocking()

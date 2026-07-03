@@ -2,8 +2,14 @@
 
 A rumps (PyObjC) status item shows what the daemon is doing —
 🎙 idle, 🔴 recording, ✍️ transcribing, ⏸ paused, ⏳ loading — and offers
-pause/resume, the last dictation, history, and the config file, while the
-normal hotkey pipeline runs on background threads.
+pause/resume, the last dictation, history, and the config file.
+
+Thread shape (this is what keeps macOS 26 happy):
+- The keyboard hook is a Quartz event tap on the MAIN run loop, so hotkey
+  callbacks run on the main thread.
+- Model loading and transcription run on worker threads.
+- Every UI mutation is funneled to the main thread via AppHelper.callAfter,
+  because AppKit objects must not be touched from worker threads.
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ def main() -> int:
         return 1
     try:
         import rumps
+        from PyObjCTools import AppHelper
     except ImportError:
         print(
             'menu bar support is not installed: pip install "whisperclaudio[macos]"',
@@ -57,9 +64,15 @@ def main() -> int:
                 None,
             ]
             self.app = App(config, on_state=self.on_state)
+            # __init__ runs on the main thread: safe to attach the event tap
+            # to the main run loop here.
             self.app.start_background()
 
         def on_state(self, state: str) -> None:
+            # May be called from worker threads — marshal to the main thread.
+            AppHelper.callAfter(self._apply_state, state)
+
+        def _apply_state(self, state: str) -> None:
             if self.app.paused and state == "idle":
                 state = "paused"
             self.title = ICONS.get(state, ICONS["idle"])
@@ -80,7 +93,7 @@ def main() -> int:
         def toggle_pause(self, item) -> None:
             self.app.paused = not self.app.paused
             item.title = "Resume dictation" if self.app.paused else "Pause dictation"
-            self.on_state("idle")
+            self._apply_state("idle")
 
         def open_config(self, _item) -> None:
             subprocess.run(["open", str(config_dir() / "config.toml")], check=False)
@@ -91,7 +104,22 @@ def main() -> int:
             path.touch(exist_ok=True)
             subprocess.run(["open", str(path)], check=False)
 
-    MenuBar().run()
+    try:
+        MenuBar().run()
+    except PermissionError as exc:
+        # Missing Input Monitoring/Accessibility — tell the user how to fix
+        # it instead of dying silently behind the .app bundle.
+        print(f"whisperclaudio: {exc}", file=sys.stderr)
+        subprocess.run(
+            [
+                "osascript",
+                "-e",
+                'display alert "WhisperClaudio needs permissions" message '
+                f'"{exc}" as critical',
+            ],
+            check=False,
+        )
+        return 1
     return 0
 
 

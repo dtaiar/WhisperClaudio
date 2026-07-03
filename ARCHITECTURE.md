@@ -35,11 +35,23 @@ Each cloud stage gets an on-device equivalent:
 
 | Stage | WhisperClaudio | Implementation |
 |---|---|---|
-| 1. Hotkey | Hold-to-talk (default `right ctrl`) or press-to-toggle | `pynput` global listener (`hotkey.py`) |
+| 1. Hotkey | Hold-to-talk (default `right ctrl`) or press-to-toggle | macOS: Quartz `CGEventTap` (`macos_input.py`); elsewhere `pynput` (`hotkey.py`) |
 | 2. Capture | 16 kHz mono capture while key is held; energy-based trim of leading/trailing silence | `sounddevice` (`audio.py`) |
 | 3. ASR | `faster-whisper` (CTranslate2 Whisper) running locally; model files cached in `~/.cache` after first download, then fully offline | `transcriber.py` |
 | 4. Cleanup | Deterministic rule pipeline: filler-word removal, false-start repair, personal dictionary, punctuation/caps/spacing fixes. Optional extra polish via a **local** Ollama model — still on-machine | `formatter.py` |
-| 5. Insertion | Clipboard save → set → synthesize ⌘V / Ctrl+V → clipboard restore (with type-out fallback) | `injector.py` |
+| 5. Insertion | Clipboard save → set → synthesize ⌘V / Ctrl+V → clipboard restore (with type-out fallback) | `injector.py` (Quartz `CGEventPost` on macOS, `pynput` elsewhere) |
+
+### Why macOS input is hand-rolled
+
+On macOS 26+, HIToolbox's Text Input
+Services assert they run on the main dispatch queue. pynput's keyboard
+listener calls them from its own thread (to map keycodes to characters) and
+the process dies with `EXC_BREAKPOINT` in `dispatch_assert_queue_fail`.
+`macos_input.py` therefore uses a listen-only `CGEventTap` that compares raw
+virtual keycodes — no character mapping, no TSM — attached to the **main**
+run loop (the one rumps' `NSApplication` runs), and posts paste/type events
+with `CGEventPost`. The hold/toggle logic lives in a backend-agnostic state
+machine in `hotkey.py`.
 
 Supporting pieces:
 

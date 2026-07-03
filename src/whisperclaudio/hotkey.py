@@ -1,22 +1,18 @@
-"""Global hotkey listener: hold-to-talk or press-to-toggle."""
+"""Global hotkey listener: hold-to-talk or press-to-toggle.
+
+The hold/toggle state machine lives here and is backend-agnostic. The actual
+key hook is platform-specific:
+
+- macOS: a Quartz CGEventTap (`macos_input.py`). pynput is deliberately NOT
+  used on macOS — its listener calls Text Input Services from a background
+  thread, which macOS 26+ kills with a dispatch-queue assertion (SIGTRAP).
+- Linux/Windows: pynput.
+"""
 
 from __future__ import annotations
 
+import sys
 from typing import Callable
-
-
-def _resolve_key(name: str):
-    """Map a config string like 'ctrl_r' or 'f9' to a pynput key object."""
-    from pynput.keyboard import Key, KeyCode
-
-    if hasattr(Key, name):
-        return getattr(Key, name)
-    if len(name) == 1:
-        return KeyCode.from_char(name)
-    raise ValueError(
-        f"Unknown hotkey {name!r}. Use a pynput Key name (ctrl_r, alt_l, f9, "
-        "cmd_r, ...) or a single character."
-    )
 
 
 class HotkeyListener:
@@ -40,19 +36,10 @@ class HotkeyListener:
         self.on_start = on_start
         self.on_stop = on_stop
         self._active = False
-        self._listener = None
 
-    def _matches(self, key) -> bool:
-        target = _resolve_key(self.key_name)
-        if key == target:
-            return True
-        # Modifier keys arrive as e.g. Key.ctrl_r but compare equal cross-side
-        # in some layouts; also match by canonical form.
-        return getattr(key, "value", None) == getattr(target, "value", object())
+    # -- state machine (backend calls these; unit-testable without any OS hook)
 
-    def _press(self, key) -> None:
-        if not self._matches(key):
-            return
+    def press(self) -> None:
         if self.mode == "hold":
             if not self._active:
                 self._active = True
@@ -61,17 +48,52 @@ class HotkeyListener:
             self._active = not self._active
             (self.on_start if self._active else self.on_stop)()
 
-    def _release(self, key) -> None:
-        if self.mode != "hold" or not self._matches(key):
-            return
-        if self._active:
+    def release(self) -> None:
+        if self.mode == "hold" and self._active:
             self._active = False
             self.on_stop()
 
-    def run(self) -> None:
-        """Block, listening for the hotkey until interrupted."""
-        from pynput.keyboard import Listener
+    # -- backends
 
-        with Listener(on_press=self._press, on_release=self._release) as listener:
-            self._listener = listener
-            listener.join()
+    def run(self) -> None:
+        """Block on the current thread, listening until interrupted."""
+        if sys.platform == "darwin":
+            from .macos_input import EventTap
+
+            EventTap(self.key_name, self.press, self.release).run()
+        else:
+            self._pynput_listener().join()
+
+    def start_nonblocking(self) -> None:
+        """For UI apps. On macOS this MUST be called from the main thread."""
+        if sys.platform == "darwin":
+            from .macos_input import EventTap
+
+            EventTap(self.key_name, self.press, self.release).attach_to_main_runloop()
+        else:
+            self._pynput_listener()
+
+    def _pynput_listener(self):
+        from pynput.keyboard import Key, KeyCode, Listener
+
+        if hasattr(Key, self.key_name):
+            target = getattr(Key, self.key_name)
+        elif len(self.key_name) == 1:
+            target = KeyCode.from_char(self.key_name)
+        else:
+            raise ValueError(
+                f"Unknown hotkey {self.key_name!r}. Use a pynput Key name "
+                "(ctrl_r, alt_l, f9, ...) or a single character."
+            )
+
+        def matches(key) -> bool:
+            return key == target or (
+                getattr(key, "value", None) == getattr(target, "value", object())
+            )
+
+        listener = Listener(
+            on_press=lambda key: self.press() if matches(key) else None,
+            on_release=lambda key: self.release() if matches(key) else None,
+        )
+        listener.start()
+        return listener
