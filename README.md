@@ -11,35 +11,47 @@ text ever leaves your machine** — speech recognition runs locally via
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the research on how Wispr Flow
 works and how each cloud stage maps to a local one here.
 
-## Install
+## Install as a Mac app (recommended)
+
+One command, from a clone of this repo:
+
+```bash
+./scripts/install-macos.sh
+```
+
+That builds **WhisperClaudio.app** in `/Applications` — a menu bar app
+(🎙 in the menu bar, no Dock icon) with its own private Python environment
+under `~/Library/Application Support/WhisperClaudio`. Then:
+
+1. Launch **WhisperClaudio** from Applications or Spotlight.
+2. Grant the two permissions macOS asks for — **Microphone** and
+   **Accessibility/Input Monitoring** (that's what enables the global hotkey
+   and pasting at your cursor, same as Wispr Flow) — and relaunch.
+3. Hold **right Ctrl** anywhere, speak, release.
+
+The menu bar icon shows what's happening (🔴 recording, ✍️ transcribing,
+⏸ paused) and gives you pause/resume, your last dictation, history, and the
+config file. Add it to Login Items (System Settings → General → Login Items)
+to have it always on. Re-run the installer any time to update.
+
+## Install as a CLI (any platform)
 
 Requires Python 3.10+ and a working microphone.
 
 ```bash
-pip install .
-# or for development:
-pip install -e ".[dev]"
+pip install .            # or: pip install -e ".[dev]" for development
+whisperclaudio           # start the push-to-talk daemon in the terminal
 ```
-
-macOS: grant your terminal **Microphone** and **Accessibility** permission
-(System Settings → Privacy & Security) — Accessibility is what lets the app
-listen for the global hotkey and synthesize the paste keystroke, exactly like
-Wispr Flow asks for.
 
 Linux: needs an X11/Wayland session for the global hotkey, `xclip` or
 `wl-clipboard` for pasting, and PortAudio (`apt install libportaudio2`).
 
 ## Use
 
-```bash
-whisperclaudio            # start the daemon
-```
-
 First run downloads the Whisper model (~500 MB for `small`) into the local
-Hugging Face cache; after that it works fully offline. Then:
-
-1. Hold **right Ctrl** (configurable) and speak.
-2. Release. Text is transcribed, cleaned, and pasted at your cursor.
+Hugging Face cache — the macOS installer offers to pre-download it — and
+after that it works fully offline. Hold **right Ctrl** (configurable), speak,
+release: text is transcribed, cleaned, and pasted at your cursor.
 
 Other commands:
 

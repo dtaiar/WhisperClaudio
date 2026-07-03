@@ -20,6 +20,8 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("run", help="start the dictation daemon (default)")
 
+    sub.add_parser("menubar", help="start the macOS menu bar app")
+
     p_file = sub.add_parser("transcribe", help="transcribe an audio file to stdout")
     p_file.add_argument("file", type=Path)
     p_file.add_argument("--raw", action="store_true", help="skip the formatter")
@@ -40,6 +42,11 @@ def main(argv: list[str] | None = None) -> int:
         for entry in history.read_all()[-args.n :]:
             print(f"[{entry['ts']}] {entry['text']}")
         return 0
+
+    if command == "menubar":
+        from .menubar import main as menubar_main
+
+        return menubar_main()
 
     config = Config.load()
 

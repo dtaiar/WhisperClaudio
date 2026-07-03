@@ -52,8 +52,15 @@ Supporting pieces:
 - `app.py` — the daemon that wires hotkey → recorder → transcriber →
   formatter → injector, doing transcription on a worker thread so the hotkey
   listener never blocks.
-- `cli.py` — `whisperclaudio run` (daemon), `whisperclaudio transcribe f.wav`
-  (one-shot file mode), `whisperclaudio history`, `whisperclaudio config`.
+- `cli.py` — `whisperclaudio run` (daemon), `whisperclaudio menubar` (macOS
+  menu bar app), `whisperclaudio transcribe f.wav` (one-shot file mode),
+  `whisperclaudio history`, `whisperclaudio config`.
+- `menubar.py` — the macOS face of the daemon: a rumps/PyObjC status item
+  that mirrors daemon state (via `App(on_state=…)`) and offers pause/resume,
+  last dictation, history, and config. `scripts/install-macos.sh` wraps it
+  into a double-clickable `WhisperClaudio.app` (venv in
+  `~/Library/Application Support/WhisperClaudio`, `LSUIElement` bundle in
+  `/Applications`) so no terminal is ever needed.
 
 ```
             ┌───────────┐   hold    ┌──────────┐  16kHz wav  ┌──────────────┐
