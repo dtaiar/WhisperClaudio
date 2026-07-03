@@ -157,6 +157,23 @@ def paste_chord() -> None:
     _post(up)
 
 
+def get_clipboard() -> str | None:
+    """Read the clipboard via pbpaste — subprocess, so thread-safe by design."""
+    import subprocess
+
+    try:
+        result = subprocess.run(["pbpaste"], capture_output=True, timeout=5)
+        return result.stdout.decode("utf-8", errors="replace")
+    except Exception:
+        return None
+
+
+def set_clipboard(text: str) -> None:
+    import subprocess
+
+    subprocess.run(["pbcopy"], input=text.encode("utf-8"), timeout=5, check=False)
+
+
 def type_text(text: str, chunk: int = 20) -> None:
     """Type unicode text directly; layout-independent, no TSM involved."""
     for i in range(0, len(text), chunk):

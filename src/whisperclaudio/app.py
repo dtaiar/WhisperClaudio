@@ -90,8 +90,10 @@ class App:
         )
 
     def load_model(self) -> None:
+        from . import __version__
+
         print(
-            f"whisperclaudio: loading model {self.config.model!r} "
+            f"whisperclaudio {__version__}: loading model {self.config.model!r} "
             "(first run downloads it, then it's cached locally)…",
             file=sys.stderr,
         )

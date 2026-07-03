@@ -4,14 +4,40 @@ Default strategy mirrors Wispr Flow: put the text on the clipboard, synthesize
 the platform paste chord, then restore the previous clipboard. A "type"
 fallback synthesizes keystrokes for apps that block programmatic paste.
 
-On macOS the key events are posted with Quartz (see macos_input.py for why
-pynput is avoided there); elsewhere pynput does the synthesis.
+macOS runs entirely on Quartz + pbcopy/pbpaste (see macos_input.py) — pynput
+and pyperclip are not even installed there, because both can end up calling
+AppKit/Text Input Services from worker threads, which macOS 26+ forbids.
+Linux/Windows use pynput + pyperclip.
 """
 
 from __future__ import annotations
 
 import sys
 import time
+
+
+def _clipboard_get() -> str | None:
+    if sys.platform == "darwin":
+        from .macos_input import get_clipboard
+
+        return get_clipboard()
+    import pyperclip
+
+    try:
+        return pyperclip.paste()
+    except Exception:
+        return None
+
+
+def _clipboard_set(text: str) -> None:
+    if sys.platform == "darwin":
+        from .macos_input import set_clipboard
+
+        set_clipboard(text)
+        return
+    import pyperclip
+
+    pyperclip.copy(text)
 
 
 def _paste_chord() -> None:
@@ -46,15 +72,10 @@ def insert_text(text: str, mode: str = "paste") -> None:
         _type_text(text)
         return
 
-    import pyperclip
-
-    try:
-        previous = pyperclip.paste()
-    except Exception:
-        previous = None
-    pyperclip.copy(text)
+    previous = _clipboard_get()
+    _clipboard_set(text)
     time.sleep(0.05)  # let the clipboard settle before the paste chord
     _paste_chord()
     if previous is not None:
         time.sleep(0.2)  # target app must read the clipboard before we restore
-        pyperclip.copy(previous)
+        _clipboard_set(previous)

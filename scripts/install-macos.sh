@@ -33,9 +33,29 @@ echo "▸ Creating virtualenv in $VENV"
 mkdir -p "$SUPPORT_DIR"
 "$PYTHON" -m venv "$VENV"
 
+if command -v git >/dev/null && git -C "$REPO_DIR" rev-parse --git-dir >/dev/null 2>&1; then
+    COMMIT="$(git -C "$REPO_DIR" rev-parse --short HEAD)"
+    echo "▸ Installing from git commit $COMMIT (run 'git pull' first if this looks stale)"
+fi
+
 echo "▸ Installing whisperclaudio (this pulls faster-whisper; a minute or two)"
 "$VENV/bin/pip" install --quiet --upgrade pip
-"$VENV/bin/pip" install --quiet "$REPO_DIR[macos]"
+# Purge libraries from older installs that crash on macOS 26+ (pynput calls
+# Text Input Services off the main thread). The venv persists across
+# installs, so a stale copy would otherwise linger.
+"$VENV/bin/pip" uninstall --quiet -y pynput pyperclip 2>/dev/null || true
+"$VENV/bin/pip" install --quiet --upgrade "$REPO_DIR[macos]"
+
+echo "▸ Sanity check"
+"$VENV/bin/python" - <<'PY'
+import whisperclaudio, whisperclaudio.macos_input  # must exist on macOS builds
+print(f"  whisperclaudio {whisperclaudio.__version__} with Quartz input: OK")
+try:
+    import pynput  # noqa: F401
+    raise SystemExit("  ERROR: pynput is still installed; it must not be on macOS")
+except ImportError:
+    print("  pynput absent (good — it crashes on macOS 26+)")
+PY
 
 APPS_DIR="/Applications"
 [[ -w "$APPS_DIR" ]] || { APPS_DIR="$HOME/Applications"; mkdir -p "$APPS_DIR"; }
@@ -53,8 +73,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleName</key>              <string>WhisperClaudio</string>
     <key>CFBundleDisplayName</key>       <string>WhisperClaudio</string>
     <key>CFBundleIdentifier</key>        <string>local.whisperclaudio.app</string>
-    <key>CFBundleVersion</key>           <string>0.2.0</string>
-    <key>CFBundleShortVersionString</key><string>0.2.0</string>
+    <key>CFBundleVersion</key>           <string>0.2.1</string>
+    <key>CFBundleShortVersionString</key><string>0.2.1</string>
     <key>CFBundlePackageType</key>       <string>APPL</string>
     <key>CFBundleExecutable</key>        <string>WhisperClaudio</string>
     <key>LSUIElement</key>               <true/>
